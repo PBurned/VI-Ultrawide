@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+- `ui_16x9` (on by default): the HUD, prompts and menus stay in the middle 16:9 of a wider screen.
+- `map_ultrawide` (off by default): with `ui_16x9`, the pause menu's map alone fills the whole width.
+- Darner and Tequila: loaded from their `mods` folder, the mod adds these two options and leaves the rest to the port's own ultrawide support.
+
 ### Fixed
 - On 32:9 (and other aspects that are not near a preset), `fov_scale = 1` was fish-eyed (#25). The game divides the FOV by the nearest entry of its 8-aspect preset table, and 32:9 (3.5556) snaps to 16:9 (1.7778), doubling the camera FOV; with the real aspect as the divisor the FOV stays unchanged (as at 16:9, and as `fov_scale = 0.5` did at 32:9). 21:9 screens that already matched a preset keep their FOV; 3440x1440 drops by 2.3%.
 

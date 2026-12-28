@@ -7,6 +7,7 @@ mod patches;
 mod proxy;
 mod sys;
 mod tiles;
+mod ui_box;
 #[cfg(feature = "vpad")]
 mod vpad;
 mod window;
@@ -47,8 +48,18 @@ pub unsafe extern "system" fn DllMain(_h: *mut c_void, reason: u32, _r: *mut c_v
         check_wine_d3d12();
         #[cfg(feature = "vpad")]
         std::thread::spawn(vpad::install);
-        patches::restore_exe();
         let o = options::options();
+        if let Some(base) = patches::native_game() {
+            // The process is the game itself (Darner's and Tequila's native versions): the host makes the picture wide and
+            // refuses to start if its own places were changed, so only what it lacks is added, before the game runs.
+            patches::ui_box_or_say(base, &o);
+            return 1;
+        }
+        if patches::host_is_wide() {
+            if o.ui_16x9 { std::thread::spawn(move || patches::memory_patcher(o, false)); }
+            return 1;
+        }
+        patches::restore_exe();
         if let Some((w, h)) = o.res {
             set_env("VICTORY_DISPLAY_MODE", &format!("{w}x{h}")); // read by VIctory forks that have a display mode
             set_env("VICTORY_NATIVE_1440P", "0");
@@ -76,7 +87,10 @@ pub unsafe extern "system" fn DllMain(_h: *mut c_void, reason: u32, _r: *mut c_v
         if patches::wanted(&o) {
             set_env("VICTORY_NO_UW", "1"); // a build with its own ultrawide module stands aside
             let o2 = o.clone();
-            std::thread::spawn(move || patches::memory_patcher(o2));
+            std::thread::spawn(move || patches::memory_patcher(o2, true));
+        } else if o.ui_16x9 {
+            let o2 = o.clone();
+            std::thread::spawn(move || patches::memory_patcher(o2, false));
         }
         if o.borderless != options::Borderless::Off {
             let (mode, res) = (o.borderless, o.res);

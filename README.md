@@ -1,5 +1,7 @@
 # VI-Ultrawide
 
+> **Fork note.** This fork of [outcome/VI-Ultrawide](https://github.com/outcome/VI-Ultrawide) can keep the HUD and menus in the middle 16:9 of an ultrawide screen (`ui_16x9`, on by default), with a separate switch for a full-width map (`map_ultrawide`), and it also loads as a mod in **Darner** and **Tequila**. See [Darner and Tequila](#darner-and-tequila).
+
 A drop-in `dxgi.dll` that brings ultrawide and any-resolution support to GTA VI (v1.0.2.1), with a properly scaled HUD. It works with the GTA VI PC ports: VIctory, CNF / LARP, PengVIn and Mandy / Leonida, and their forks. It changes nothing in the ports themselves.
 
 <p align="center">
@@ -89,6 +91,7 @@ A drop-in `dxgi.dll` that brings ultrawide and any-resolution support to GTA VI 
 - **Any resolution and aspect**: 640x360 up to 7680x4320, so 16:9, 21:9, 32:9, 16:10, 4:3 and more (`res_x`, `res_y`).
 - **Field of view (FOV) scaling**: 3D and cutscenes use the real aspect, so nothing is stretched. `fov_scale` widens or narrows it.
 - **Proper UI adjustment**: the HUD, minimap, D-pad markers and menus keep their 4K proportions and sit in the right place at any resolution. `hud_scale` makes them smaller or larger, and `safezone_min_x` / `safezone_min_y` widen the in-game Safe Zone sliders (e.g. to pull the HUD toward the center on super-ultrawide).
+- **HUD and menus in 16:9**: `ui_16x9` keeps them in the middle 16:9 while the world fills the screen; `map_ultrawide` lets the pause menu's map alone use the whole width.
 - **Native rendering**: optionally turn off upscaling for a sharper picture — the game's built-in upscaler alone, or all game and port upscaling including a fork's FSR 4 patch (`disable_upscaling`).
 - **Borderless fullscreen**: fitted to the monitor with black bars, or stretched (`borderless_fullscreen`, `scale_to_fit`, `stretch_to_fit`).
 
@@ -236,6 +239,18 @@ Use this for a single-mod installation without VI-DLL-Loader.
 </blockquote>
 </details>
 
+### Darner and Tequila
+
+Both make the picture ultrawide themselves, so here the mod only adds `ui_16x9` and `map_ultrawide`; the resolution, FOV, `hud_scale` and the rest stay the port's own settings, and the mod's other options do nothing.
+
+1. Rename `dxgi.dll` to `VI-Ultrawide.dll` and put it in the port's `mods` folder (**not** beside the game's program, where `dxgi.dll` is ReShade's name):
+   - **Tequila:** `<Tequila>\mods\`
+   - **Darner:** `<game folder>\native\mods\`, `mods` beside the game folder, or `%LOCALAPPDATA%\darner\mods\`
+2. Choose an ultrawide resolution in the port's launcher as usual.
+3. Options are in `uw-options.ini`, made beside the DLL on the first start. (Tequila's own `ultrawide\uw-options.ini` is another file.)
+
+The native versions are tested. The classic versions of both are recognised and get the same patches, but that is not tested in game yet.
+
 To uninstall a manual install, delete `dxgi.dll` and `uw-options.ini`. For a loader install, disable `VI-Ultrawide.dll` in `DLL_Loader/config.ini` or remove it from `DLL_Loader/dlls/`; remove `winmm.dll` only if you do not use other loaded mods.
 
 ## Options (`uw-options.ini`)
@@ -249,6 +264,8 @@ To uninstall a manual install, delete `dxgi.dll` and `uw-options.ini`. For a loa
 | `stretch_to_fit` | `true` / `false` | stretch the game window to fill the monitor (even if that distorts the aspect ratio), whether smaller or larger than the screen |
 | `fov_scale` | 0.5 - 2 | camera FOV multiplier |
 | `hud_scale` | 0.8 - 2 | HUD and menu size: empty or `1` = 4K proportions, `0.8` = 20% smaller, `2` = twice as large |
+| `ui_16x9` | `true` (default) / `false` | keep the HUD, prompts and menus in the middle 16:9 of a wider screen; `false` = at the screen's edges, as in the original mod. Menu backgrounds always fill the screen |
+| `map_ultrawide` | `true` / `false` (default) | with `ui_16x9 = true`: the pause menu's map fills the whole width, its buttons and tabs stay in 16:9; `false` = the map is 16:9 too |
 | `safezone_min_x`, `safezone_min_y` | 0.1 - 0.93; independent | lower the in-game Settings -> Display -> Safe Zone slider floor from `0.93` per axis (e.g. `safezone_min_x = 0.5` lets you center the HUD to 16:9 on 32:9, `0.25` on 64:9). Empty keeps the game's `0.93` floor on that axis |
 | `loading_art` | `fit` (default) / `fill` | loading screen artwork on screens that are not 16:9: `fit` shows the whole picture with black bars at the sides, `fill` zooms it to fill the screen as the game does (top and bottom cut off) |
 | `disable_upscaling` | `full` / `game` / `off` (default) | `full` disables all game and port upscaling (FSR, DLSS, including a fork's FSR 4 renderer patch; leaves external mods alone), `game` only the game's own built-in upscaling: sharper, heavier on the GPU. Old `disable_fsr = true` migrates automatically |
@@ -284,6 +301,8 @@ Resolutions are as tested; "DLL Loader" means installed through the loader.
 | [CNF / larp](https://radicle.network/nodes/iris.radicle.network/rad:z2tadPKSM3uTodtWFW6Fxwco7aksS) | 3440x1440, 1920x810 (Series X & S); DLL Loader; world, pause menu, map with panning, `hud_scale` and `fov_scale` | Arch (Proton) | RTX 3060 |
 | [lobomfz/pengvin](https://github.com/lobomfz/pengvin) (`fast` branch) | 3440x1440; DLL Loader; world, pause menu, map with panning | Arch (Proton) | RX 7900 XTX |
 | [ProjectLeonida/mandy](https://github.com/ProjectLeonida/mandy) (Leonida) | 3440x1440; DLL Loader; world, pause menu, map with panning, `hud_scale` and `fov_scale` | Arch (Proton) | RTX 3060 |
+| Darner (native) | this fork: 3440x1440; world, HUD, weapon wheel, pause menu, map in 2D and 3D, `ui_16x9`, `map_ultrawide` | Windows | RTX 3090 |
+| [recompdev/tequila](https://github.com/recompdev/tequila) (native) | this fork: 3440x1440; world, HUD, weapon wheel, pause menu, map, `ui_16x9`, `map_ultrawide` | Windows | RTX 3090 |
 
 ## Feedback
 
