@@ -50,7 +50,7 @@ ui_16x9 = true
 "),
     ("map_ultrawide", "
 // With ui_16x9 = true: the pause menu's map still fills the whole width of the screen. false = the map is 16:9 too.
-map_ultrawide = false
+map_ultrawide = true
 "),
     ("safezone_min_x", "
 // Safe zone slider minimums (0.1 - 0.93). Lowers the in-game Settings -> Display -> Safe Zone floor from 0.93
