@@ -383,9 +383,11 @@ fn parse(text: &str) -> Options {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_ui_is_16_9_and_the_map_wide_unless_said() {
+    fn only_the_map_and_scope_options_are_on_unless_said() {
         let o = super::parse(&super::BLOCKS.iter().map(|b| b.1).collect::<String>());
-        assert!(o.ui_16x9 && o.map_ultrawide && o.scope_16x9);
+        assert!(!o.ui_16x9 && o.map_ultrawide && o.scope_16x9);
+        assert!(o.safezone_auto_x && o.safezone_auto_y);
+        assert!(super::parse("ui_16x9 = true\n").ui_16x9);
         let o = super::parse("ui_16x9 = false\nmap_ultrawide = false\nscope_16x9 = false\n");
         assert!(!o.ui_16x9 && !o.map_ultrawide && !o.scope_16x9);
     }

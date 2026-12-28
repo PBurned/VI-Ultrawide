@@ -161,8 +161,8 @@ const SAFEZONE_CLAMP_X: usize = 0x22C2B57; // `vucomiss xmm1, [0x615A200]` in UI
 const SAFEZONE_CLAMP_Y: usize = 0x22C2B65; // `vucomiss xmm2, [0x615A200]` in UISafeZoneBox::SetSafeZone
 const SAFEZONE_CLAMP_ORIG: usize = 0x615A200; // shared .rdata 0.70f
 
-fn safezone_bounds_cave(min_x: f64, min_y: f64) -> (Vec<u8>, usize, usize, usize) {
-    let mut a = Asm { at: SAFEZONE_CAVE, c: vec![], labels: vec![], fix: vec![] };
+fn safezone_bounds_cave(at: usize, min_x: f64, min_y: f64) -> (Vec<u8>, usize, usize, usize) {
+    let mut a = Asm { at, c: vec![], labels: vec![], fix: vec![] };
     a.l("bounds");
     for v in [min_x, min_y, 1.0, 1.0] {
         a.c.extend(f32b(v));
@@ -179,15 +179,16 @@ fn safezone_bounds_cave(min_x: f64, min_y: f64) -> (Vec<u8>, usize, usize, usize
     (a.c, clamp_x, clamp_y, code)
 }
 
-fn safezone_range(min_x: f64, min_y: f64) -> Vec<Patch> {
-    let (cave, clamp_x, clamp_y, code) = safezone_bounds_cave(min_x, min_y);
+/// The code and its numbers (the first patch) at `at`.
+fn safezone_range(at: usize, min_x: f64, min_y: f64) -> Vec<Patch> {
+    let (cave, clamp_x, clamp_y, code) = safezone_bounds_cave(at, min_x, min_y);
     let mut jmp = vec![0xe9];
     jmp.extend(rel(code, SAFEZONE_SLIDER_STORE + 5));
     let clamp = |at: usize, op: &str, to: usize| {
         (at, [hex(op), rel(SAFEZONE_CLAMP_ORIG, at + 8).to_vec()].concat(), [hex(op), rel(to, at + 8).to_vec()].concat())
     };
     vec![
-        (SAFEZONE_CAVE, vec![0; cave.len()], cave),
+        (at, vec![0; cave.len()], cave),
         (SAFEZONE_MIN_DATA, f32b(SAFEZONE_VANILLA_MIN).to_vec(), f32b(min_x.min(min_y)).to_vec()),
         (SAFEZONE_SLIDER_STORE, hex("c5f8114650"), jmp),
         clamp(SAFEZONE_CLAMP_X, "c5f82e0d", clamp_x),
@@ -306,7 +307,7 @@ pub fn safe_area_at(at: usize, centred: bool) -> [Patch; 5] {
 fn picker_area(o: &Options) -> Vec<Patch> {
     if o.ui_16x9 { return vec![] }
     let wide = o.res.is_some_and(|(rx, ry)| rx * 9 > ry * 16);
-    if wide || o.safezone_min_x.is_some() || o.safezone_min_y.is_some() { safe_area().into() } else { vec![] }
+    if wide || safezone_wanted(o) { safe_area().into() } else { vec![] }
 }
 
 /// The settings' output size (+0x204/+0x208, from settings.xml, matched against the mode list) handed to the screen
@@ -1037,10 +1038,10 @@ pub fn patch_list(o: &Options, read: Read) -> Result<Vec<Patch>, Vec<usize>> {
             }
         }
     }
-    if o.safezone_min_x.is_some() || o.safezone_min_y.is_some() {
+    if safezone_wanted(o) {
         let min_x = o.safezone_min_x.unwrap_or(SAFEZONE_VANILLA_MIN);
         let min_y = o.safezone_min_y.unwrap_or(SAFEZONE_VANILLA_MIN);
-        p.extend(safezone_range(min_x, min_y));
+        p.extend(safezone_range(SAFEZONE_CAVE, min_x, min_y));
     }
     let bad = differing(&p, read);
     if bad.is_empty() { Ok(p) } else { Err(bad) }
@@ -1132,8 +1133,7 @@ pub fn wanted(o: &Options) -> bool {
     o.res.is_some()
         || o.fov.is_some()
         || o.disable_upscaling != DisableUpscaling::Off
-        || o.safezone_min_x.is_some()
-        || o.safezone_min_y.is_some()
+        || safezone_wanted(o)
 }
 
 /// game_dir from victory.toml (VICTORY_CONFIG, the working directory, or next to this dll).
@@ -1249,6 +1249,48 @@ pub fn scope_or_say(base: usize, o: &Options) {
     }
 }
 
+pub fn safezone_wanted(o: &Options) -> bool {
+    o.safezone_min_x.is_some() || o.safezone_min_y.is_some()
+}
+
+/// In a host with ultrawide of its own: our memory, the slider's part and from here on the action picker's.
+const HOST_ZONE_MEM: usize = 0x1000;
+const HOST_ZONE_PICKER: usize = 0x100;
+
+fn host_safe_zone(at: usize, o: &Options) -> Vec<Patch> {
+    safezone_range(at, o.safezone_min_x.unwrap_or(SAFEZONE_VANILLA_MIN), o.safezone_min_y.unwrap_or(SAFEZONE_VANILLA_MIN))
+}
+
+/// The Safe Zone sliders' floor (safezone_min_x/y) where the host makes the picture wide, so `patch_list` is not used. The code
+/// is in memory of our own: the end of .text may be the host's. Err: as `ui_box`.
+fn safe_zone(base: usize, o: &Options) -> Result<(), Vec<usize>> {
+    if !safezone_wanted(o) { return Ok(()) }
+    let read = |rva: usize, n: usize| peek(base + rva, n);
+    let bad = differing(&host_safe_zone(0, o)[1..], &read);
+    if !bad.is_empty() { return Err(bad) }
+    let Some(at) = alloc_near(base, &read, HOST_ZONE_MEM) else {
+        eprintln!("uw: no memory near the game; the Safe Zone sliders are left as they are");
+        return Ok(());
+    };
+    let mut list = host_safe_zone(at - base, o);
+    // With ui_16x9 ui_box.rs keeps the action picker whole; LMB's part does without it (the place is a call to ours then).
+    if !o.ui_16x9 && read(SAFE_AREA, 1) != Some(vec![0xe8]) {
+        let picker = safe_area_at(at - base + HOST_ZONE_PICKER, false);
+        let bad = differing(&picker, &read);
+        if bad.is_empty() { list.extend(picker) } else { eprintln!("uw: game code differs at {}; action picker patch left out", offsets(&bad)) }
+    }
+    write(base, &list);
+    eprintln!("uw: safe zone slider min set to x={}, y={} (vanilla {SAFEZONE_VANILLA_MIN})",
+        o.safezone_min_x.unwrap_or(SAFEZONE_VANILLA_MIN), o.safezone_min_y.unwrap_or(SAFEZONE_VANILLA_MIN));
+    Ok(())
+}
+
+pub fn safe_zone_or_say(base: usize, o: &Options) {
+    if let Err(bad) = safe_zone(base, o) {
+        eprintln!("uw: game code differs at {}; the Safe Zone sliders are left as they are", offsets(&bad));
+    }
+}
+
 pub fn write(base: usize, list: &[Patch]) {
     for (at, _, new) in list {
         let mut old = 0u32;
@@ -1287,12 +1329,14 @@ pub fn memory_patcher(o: Options, full: bool) {
                 };
                 if !ok { addr = m.base + m.size.max(0x1000); continue }
                 if !full {
-                    match ui_box(base, &o) {
-                        Ok(()) if o.ui_16x9 => { scope_or_say(base, &o); return } // the game is there: what differs now is another's
-                        Ok(()) => match scope(base, &o) {
-                            Ok(()) => return,
-                            Err(b) => bad = b,
-                        },
+                    let (ui, zone) = (o.ui_16x9, safezone_wanted(&o));
+                    let first = if ui { ui_box(base, &o) } else if zone { safe_zone(base, &o) } else { scope(base, &o) };
+                    match first {
+                        Ok(()) => { // the game is there: what differs now is another's
+                            if ui { safe_zone_or_say(base, &o) }
+                            if ui || zone { scope_or_say(base, &o) }
+                            return;
+                        }
                         Err(b) => bad = b, // perhaps it is still being read in
                     }
                     addr = m.base + m.size.max(0x1000);
@@ -1675,6 +1719,42 @@ mod picker_tests {
     use crate::options::Options;
 
     #[test]
+    fn a_hosts_safe_zone_is_apart_from_the_other_patches() {
+        let at = 0xC000000;
+        let o = Options { safezone_min_x: Some(0.5), ..Default::default() };
+        let zone = super::host_safe_zone(at, &o);
+        assert!(zone[0].0 == at && zone[0].2.len() <= super::HOST_ZONE_PICKER);
+        // both jumps and numbers are in our memory
+        for (site, _, new) in &zone[2..] {
+            let n = new.len();
+            let to = *site as i64 + n as i64 + i32::from_le_bytes(new[n - 4..].try_into().unwrap()) as i64;
+            assert!((at as i64..(at + zone[0].2.len()) as i64).contains(&to), "{site:#x} -> {to:#x}");
+        }
+        let apart = |a: &[super::Patch], b: &[super::Patch]| a.iter().all(|p| b.iter().all(|q| p.0 + p.1.len() <= q.0 || q.0 + q.1.len() <= p.0));
+        let picker = super::safe_area_at(at + super::HOST_ZONE_PICKER, false);
+        assert!(super::HOST_ZONE_PICKER + picker[0].2.len() <= super::HOST_ZONE_MEM && apart(&zone, &picker));
+        for wide in [false, true] { assert!(apart(&zone, &crate::ui_box::patches(0xD000000, wide))) }
+        assert!(apart(&zone, &crate::scope::patches(0xE000000)));
+    }
+
+    /// UW_HOST_EXE=tequila.exe (native): the places are as expected there.
+    #[test]
+    fn a_hosts_safe_zone_fits_its_program() {
+        let Ok(path) = std::env::var("UW_HOST_EXE") else { return };
+        let f = std::fs::read(path).unwrap();
+        let n = |at: usize| u32::from_le_bytes(f[at..at + 4].try_into().unwrap()) as usize;
+        let pe = n(0x3c);
+        let table = pe + 24 + u16::from_le_bytes([f[pe + 20], f[pe + 21]]) as usize;
+        let read = |rva: usize, len: usize| (0..f[pe + 6] as usize).map(|i| table + 40 * i).find_map(|s| {
+            let (va, size, raw) = (n(s + 12), n(s + 16), n(s + 20));
+            (rva >= va && rva + len <= va + size).then(|| f[raw + rva - va..][..len].to_vec())
+        });
+        let o = Options { safezone_min_x: Some(0.5), ..Default::default() };
+        assert_eq!(super::differing(&super::host_safe_zone(0, &o)[1..], &read), Vec::<usize>::new());
+        assert_eq!(super::differing(&super::safe_area_at(0, false)[1..], &read), Vec::<usize>::new());
+    }
+
+    #[test]
     fn the_picker_is_patched_past_16_9_and_with_a_lowered_safe_zone() {
         for (res, min_x, min_y, patched) in [
             (None, None, None, false),
@@ -1705,7 +1785,7 @@ mod picker_tests {
                 let ui = ui_size(&o);
                 let mut p = super::resolution(res, (ui.0 as u32, ui.1 as u32), super::pool_px(&o), &zeros).unwrap();
                 p.extend(super::fov(1.2, &zeros).unwrap());
-                p.extend(super::safezone_range(0.5, 0.5));
+                p.extend(super::safezone_range(super::SAFEZONE_CAVE, 0.5, 0.5));
                 p.extend(super::memory_only(&o, Some(0xB100000), Some(0xB200000)));
                 p.extend(super::lighting(&Options { res: Some((7680, 2160)), ..Default::default() }, true, 1));
                 p.extend(super::picker_area(&o));
@@ -2126,7 +2206,7 @@ mod picker_tests {
         for (i, (w, h)) in stages.into_iter().enumerate() {
             // with the sliders' floor as the game has it (its setter drops anything below 0.7), then at 0.5
             for floor in [None, Some(0.5)] {
-                let range = floor.map_or(vec![], |f| super::safezone_range(f, f));
+                let range = floor.map_or(vec![], |f| super::safezone_range(super::SAFEZONE_CAVE, f, f));
                 let new = |patches: &[super::Patch], frame| RealGame::new(&exe, &[&range[..], patches].concat(), frame, (w, h), i % 2 == 0);
                 let mut g = new(&picker, super::HINTS_FRAME);
                 let (mut other, mut stock) = (new(&picker, super::HINTS_FRAME ^ 1), new(&[], super::HINTS_FRAME));

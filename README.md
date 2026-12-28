@@ -1,6 +1,6 @@
 # VI-Ultrawide
 
-> **Fork note.** This fork of [outcome/VI-Ultrawide](https://github.com/outcome/VI-Ultrawide) can keep the HUD and menus in the middle 16:9 of an ultrawide screen (`ui_16x9`, on by default), with a separate switch for a full-width map (`map_ultrawide`), and it also loads as a mod in **Darner** and **Tequila**. See [Darner and Tequila](#darner-and-tequila).
+> **Fork note.** This fork of [outcome/VI-Ultrawide](https://github.com/outcome/VI-Ultrawide) can keep the HUD and menus in the middle 16:9 of an ultrawide screen (`ui_16x9`, off by default), with a separate switch for a full-width map (`map_ultrawide`), and it also loads as a mod in **Darner** and **Tequila**. See [Darner and Tequila](#darner-and-tequila).
 
 A drop-in `dxgi.dll` that brings ultrawide and any-resolution support to GTA VI (v1.0.2.1), with a properly scaled HUD. It works with the GTA VI PC ports: VIctory, CNF / LARP, PengVIn and Mandy / Leonida, and their forks. It changes nothing in the ports themselves.
 
@@ -241,7 +241,7 @@ Use this for a single-mod installation without VI-DLL-Loader.
 
 ### Darner and Tequila
 
-Both make the picture ultrawide themselves, so here the mod only adds `ui_16x9`, `map_ultrawide` and `scope_16x9`; the resolution, FOV, `hud_scale` and the rest stay the port's own settings, and the mod's other options do nothing.
+Both make the picture ultrawide themselves, so here the mod only adds `ui_16x9`, `map_ultrawide`, `scope_16x9` and `safezone_min_x` / `safezone_min_y`; the resolution, FOV, `hud_scale` and the rest stay the port's own settings, and the mod's other options do nothing. (`auto` for the Safe Zone goes by the monitor's shape; if the port runs at another one, set `res_x` and `res_y` in the mod's file to the port's resolution.)
 
 1. Rename `dxgi.dll` to `VI-Ultrawide.dll` and put it in the port's `mods` folder (**not** beside the game's program, where `dxgi.dll` is ReShade's name):
    - **Tequila:** `<Tequila>\mods\`
@@ -266,10 +266,10 @@ To uninstall a manual install, delete `dxgi.dll` and `uw-options.ini`. For a loa
 | `stretch_to_fit` | `true` / `false` | stretch the game window to fill the monitor (even if that distorts the aspect ratio), whether smaller or larger than the screen |
 | `fov_scale` | 0.5 - 2 | camera FOV multiplier |
 | `hud_scale` | 0.8 - 2 | HUD and menu size: empty or `1` = 4K proportions, `0.8` = 20% smaller, `2` = twice as large |
-| `ui_16x9` | `true` (default) / `false` | keep the HUD, prompts and menus in the middle 16:9 of a wider screen; `false` = at the screen's edges, as in the original mod. Menu backgrounds always fill the screen |
+| `ui_16x9` | `true` / `false` (default) | keep the HUD, prompts and menus in the middle 16:9 of a wider screen; `false` = at the screen's edges, as in the original mod. Menu backgrounds always fill the screen |
 | `map_ultrawide` | `true` (default) / `false` | with `ui_16x9 = true`: the pause menu's map fills the whole width, its buttons and tabs stay in 16:9; `false` = the map is 16:9 too |
 | `scope_16x9` | `true` (default) / `false` | binoculars and scopes without rainbow streaks at the sides of a screen wider than 16:9; the picture still fills the screen. `false` = the game's own way |
-| `safezone_min_x`, `safezone_min_y` | 0.1 - 0.93 / `auto`; independent | lower the in-game Settings -> Display -> Safe Zone slider floor from `0.93` per axis (e.g. `safezone_min_x = 0.5` lets you center the HUD to 16:9 on 32:9, `0.25` on 64:9). `auto` works that number out from the resolution in use: x on screens wider than 16:9, y on taller ones (16:10, 4:3). With `ui_16x9 = true` the HUD is in the middle 16:9 already, so `auto` leaves x at `0.93`; set `ui_16x9 = false` to use the slider for it. Empty keeps the game's `0.93` floor on that axis |
+| `safezone_min_x`, `safezone_min_y` | 0.1 - 0.93 / `auto` (default); independent | lower the in-game Settings -> Display -> Safe Zone slider floor from `0.93` per axis (e.g. `safezone_min_x = 0.5` lets you center the HUD to 16:9 on 32:9, `0.25` on 64:9). `auto` works that number out from the resolution in use: x on screens wider than 16:9, y on taller ones (16:10, 4:3). With `ui_16x9 = true` the HUD is in the middle 16:9 already, so `auto` leaves x at `0.93`. Empty keeps the game's `0.93` floor on that axis |
 | `loading_art` | `fit` (default) / `fill` | loading screen artwork on screens that are not 16:9: `fit` shows the whole picture with black bars at the sides, `fill` zooms it to fill the screen as the game does (top and bottom cut off) |
 | `disable_upscaling` | `full` / `game` / `off` (default) | `full` disables all game and port upscaling (FSR, DLSS, including a fork's FSR 4 renderer patch; leaves external mods alone), `game` only the game's own built-in upscaling: sharper, heavier on the GPU. Old `disable_fsr = true` migrates automatically |
 | `ignore_gamever` | `true` / `false` (default) | `true` also patches a game version the mod was not made for (every changed byte is still checked first; nothing is patched if they differ) |

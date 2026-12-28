@@ -56,11 +56,12 @@ pub unsafe extern "system" fn DllMain(_h: *mut c_void, reason: u32, _r: *mut c_v
             // refuses to start if its own places were changed, so only what it lacks is added, before the game runs.
             lmb::widen_or_say(base, &o); // LMB's interface is 16:9 whatever the screen: widened unless all of it is to be 16:9
             patches::ui_box_or_say(base, &o);
+            patches::safe_zone_or_say(base, &o);
             patches::scope_or_say(base, &o);
             return 1;
         }
         if patches::host_is_wide() {
-            if o.ui_16x9 || o.scope_16x9 { std::thread::spawn(move || patches::memory_patcher(o, false)); }
+            if o.ui_16x9 || o.scope_16x9 || patches::safezone_wanted(&o) { std::thread::spawn(move || patches::memory_patcher(o, false)); }
             return 1;
         }
         patches::restore_exe();

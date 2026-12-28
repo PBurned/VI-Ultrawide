@@ -3,11 +3,11 @@
 ## Unreleased
 
 ### Added
-- `ui_16x9` (on by default): the HUD, prompts and menus stay in the middle 16:9 of a wider screen.
-- `safezone_min_x = auto` / `safezone_min_y = auto`: lowers the Safe Zone slider's floor just far enough to bring the HUD in to 16:9 at the resolution in use (`0.5` across on 32:9, `0.744` on 3440x1440; down on screens taller than 16:9). With `ui_16x9` on, x keeps the game's floor, as the HUD is in 16:9 already.
+- `ui_16x9` (off by default): the HUD, prompts and menus stay in the middle 16:9 of a wider screen.
+- `safezone_min_x = auto` / `safezone_min_y = auto` (the default in new `uw-options.ini` files): lowers the Safe Zone slider's floor just far enough to bring the HUD in to 16:9 at the resolution in use (`0.5` across on 32:9, `0.744` on 3440x1440; down on screens taller than 16:9). With `ui_16x9` on, x keeps the game's floor, as the HUD is in 16:9 already.
 - `LARP_UW_KEEP_UPSCALER_ROUTE=1` (environment): leaves the upscaler choice to a host that manages it itself, e.g. LMB's Raw Reflections (upstream #31, thanks to LooNiEOG).
 - `map_ultrawide` (on by default): with `ui_16x9`, the pause menu's map alone fills the whole width.
-- Darner and Tequila: loaded from their `mods` folder, the mod adds these options (and `scope_16x9`) and leaves the rest to the port's own ultrawide support.
+- Darner and Tequila: loaded from their `mods` folder, the mod adds these options (and `scope_16x9`, `safezone_min_x` / `safezone_min_y`) and leaves the rest to the port's own ultrawide support.
 
 ### Fixed
 - LMB (LarpMoreBetter) 0.9: the pause menu's map stayed in the middle 16:9 with `map_ultrawide = true`, and so did the whole interface with `ui_16x9 = false`. LMB draws the whole interface on a 3840x2160 canvas and centres it, whatever the screen's shape; the canvas now gets the screen's shape.
