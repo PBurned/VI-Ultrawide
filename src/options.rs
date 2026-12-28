@@ -3,6 +3,7 @@ use crate::sys::dll_dir;
 
 const INI_NAME: &str = "uw-options.ini";
 pub const SAFEZONE_VANILLA_MIN: f64 = 0.93;
+const SAFEZONE_LOWEST: f64 = 0.1;
 const HEADER: &str = "// GTA VI ultrawide options for VIctory. Edit, save, then start the game again.
 // Anything left empty (or missing) is ignored: its effect is simply not applied.
 // This file is created once; updates only add options that are missing, they never change your values.
@@ -60,9 +61,10 @@ scope_16x9 = true
     ("safezone_min_x", "
 // Safe zone slider minimums (0.1 - 0.93). Lowers the in-game Settings -> Display -> Safe Zone floor from 0.93
 // independently per axis (e.g. safezone_min_x = 0.5 allows centering the HUD to 16:9 on 32:9, 0.25 on 64:9).
-// Leave empty to keep the game's 0.93 floor on that axis.
-safezone_min_x =
-safezone_min_y =
+// auto = as low as it takes to bring the HUD in to 16:9 at the resolution in use: x on wider screens, y on taller ones
+// (with ui_16x9 = true the HUD is 16:9 across already, so x keeps 0.93). Empty = the game's 0.93 floor on that axis.
+safezone_min_x = auto
+safezone_min_y = auto
 "),
     ("loading_art", "
 // Loading screen artwork on screens that are not 16:9. fit = the whole picture with black bars at the sides,
@@ -178,6 +180,9 @@ pub struct Options {
     pub scope_16x9: bool,
     pub safezone_min_x: Option<f64>,
     pub safezone_min_y: Option<f64>,
+    /// `auto`: `options` fills in the minimum above once the resolution is known.
+    pub safezone_auto_x: bool,
+    pub safezone_auto_y: bool,
     pub disable_upscaling: DisableUpscaling,
     pub ignore_gamever: bool,
     pub borderless: Borderless,
@@ -206,6 +211,37 @@ fn number(text: &str, key: &str, lo: f64, hi: f64) -> Option<f64> {
     }
 }
 
+/// A Safe Zone minimum: (number, auto). The game's own floor counts as unset.
+fn safezone_min(text: &str, key: &str) -> (Option<f64>, bool) {
+    if value(text, key).is_some_and(|v| v.eq_ignore_ascii_case("auto")) { return (None, true) }
+    (number(text, key, SAFEZONE_LOWEST, SAFEZONE_VANILLA_MIN).filter(|v| (v - SAFEZONE_VANILLA_MIN).abs() > 1e-6), false)
+}
+
+/// The Safe Zone minimums (x, y) at which the HUD is 16:9 on this screen. None: the game's own floor gets there already.
+/// With `ui_16x9` the zone is a part of the middle 16:9, not of the whole width, so x needs nothing.
+fn safezone_16x9((w, h): (u32, u32), ui_16x9: bool) -> (Option<f64>, Option<f64>) {
+    let wide = w as f64 * 9.0 / (h as f64 * 16.0);
+    let min = |part: f64| (part < SAFEZONE_VANILLA_MIN).then_some(part.max(SAFEZONE_LOWEST));
+    (min(1.0 / wide).filter(|_| !ui_16x9), min(wide))
+}
+
+/// Turns `auto` Safe Zone minimums into numbers for the picture's size.
+fn resolve_safezone(o: &mut Options, res: Option<(u32, u32)>) {
+    if !o.safezone_auto_x && !o.safezone_auto_y { return }
+    let Some(res) = res else {
+        eprintln!("uw: safezone_min = auto: resolution unknown (set res_x and res_y, or auto_res); the Safe Zone keeps the game's range");
+        return;
+    };
+    let (x, y) = safezone_16x9(res, o.ui_16x9);
+    if o.safezone_auto_x {
+        o.safezone_min_x = x;
+        if x.is_none() && o.ui_16x9 && safezone_16x9(res, false).0.is_some() {
+            eprintln!("uw: safezone_min_x = auto: ui_16x9 keeps the HUD in 16:9 already; {SAFEZONE_VANILLA_MIN} kept");
+        }
+    }
+    if o.safezone_auto_y { o.safezone_min_y = y; }
+}
+
 pub fn options() -> Options {
     let path = dll_dir().join(INI_NAME);
     let mut text = std::fs::read_to_string(&path).ok();
@@ -225,10 +261,12 @@ pub fn options() -> Options {
         text = Some(out);
     }
     let mut o = parse(&text.unwrap_or_default());
+    let mut larp_res = None;
     if let Some(v) = larp_own_resolution() {
         // LarpCity 1.2.4+ exits with "unexpected SDR mode" when its own ultrawide output finds the display mode changed.
         eprintln!("uw: larp's own resolution is set ({v}): VI-Ultrawide leaves the resolution, HUD and menus to larp. \
             Set resolution = default in larp's settings.ini to use VI-Ultrawide's instead.");
+        larp_res = larp_size(&v);
         o.res = None;
         o.auto_res = false;
     }
@@ -246,6 +284,8 @@ pub fn options() -> Options {
             o.res = Some(fit);
         }
     }
+    let res = o.res.or(larp_res);
+    resolve_safezone(&mut o, res);
     o
 }
 
@@ -279,6 +319,15 @@ fn larp_sets_output(v: &str) -> bool {
     !matches!(v.trim().to_ascii_lowercase().as_str(), "" | "default")
 }
 
+/// The picture's size for larp's `resolution`: `WxH`, or the monitor's for `auto`.
+fn larp_size(v: &str) -> Option<(u32, u32)> {
+    let v = v.trim().trim_matches(['"', '\'']).to_ascii_lowercase();
+    if v == "auto" { return screen_size() }
+    let (w, h) = v.split_once('x')?;
+    let (w, h) = (w.trim().parse().ok()?, h.trim().parse().ok()?);
+    (w > 0 && h > 0).then_some((w, h))
+}
+
 /// The primary monitor's size, if it is inside the range res_x/res_y accept.
 fn screen_size() -> Option<(u32, u32)> {
     let (w, h) = unsafe { (crate::sys::GetSystemMetrics(0), crate::sys::GetSystemMetrics(1)) }; // SM_CX/CYSCREEN
@@ -308,8 +357,8 @@ fn parse(text: &str) -> Options {
     let fov = number(text, "fov_scale", 0.5, 2.0).filter(|f| (f - 1.0).abs() > 1e-6);
     // below 0.8 menu panels shrink but their text doesn't (pause labels get cut off)
     let hud_scale = number(text, "hud_scale", 0.8, 2.0);
-    let safezone_min_x = number(text, "safezone_min_x", 0.1, SAFEZONE_VANILLA_MIN).filter(|v| (v - SAFEZONE_VANILLA_MIN).abs() > 1e-6);
-    let safezone_min_y = number(text, "safezone_min_y", 0.1, SAFEZONE_VANILLA_MIN).filter(|v| (v - SAFEZONE_VANILLA_MIN).abs() > 1e-6);
+    let (safezone_min_x, safezone_auto_x) = safezone_min(text, "safezone_min_x");
+    let (safezone_min_y, safezone_auto_y) = safezone_min(text, "safezone_min_y");
     let (auto_res, ignore_gamever) = (on("auto_res"), on("ignore_gamever"));
     let disable_upscaling = match value(text, if has_key(text, "disable_upscaling") { "disable_upscaling" } else { "disable_fsr" })
         .map(|v| v.to_ascii_lowercase())
@@ -328,7 +377,7 @@ fn parse(text: &str) -> Options {
             false
         }
     };
-    Options { res, auto_res, fov, hud_scale, ui_16x9: on("ui_16x9"), map_ultrawide: on("map_ultrawide"), scope_16x9: on("scope_16x9"), safezone_min_x, safezone_min_y, disable_upscaling, ignore_gamever, borderless, loading_fill }
+    Options { res, auto_res, fov, hud_scale, ui_16x9: on("ui_16x9"), map_ultrawide: on("map_ultrawide"), scope_16x9: on("scope_16x9"), safezone_min_x, safezone_min_y, safezone_auto_x, safezone_auto_y, disable_upscaling, ignore_gamever, borderless, loading_fill }
 }
 
 #[cfg(test)]
@@ -409,6 +458,40 @@ mod tests {
         assert!(new.find("This file is created once").unwrap() < a && a < r && r < h && h < sx && sx < sy && sy < la, "{new}");
         assert!(new.contains("auto_res = true\n\n// Output resolution") && new.contains("res_x = 3440\nres_y = 1440\n"));
         assert_eq!(top_up(&new), new, "nothing to add twice");
+    }
+
+    #[test]
+    fn auto_safe_zone_goes_down_to_16_9() {
+        let at = |text: &str, res| {
+            let mut o = parse(text);
+            resolve_safezone(&mut o, res);
+            (o.safezone_min_x, o.safezone_min_y)
+        };
+        let both = "safezone_min_x = auto\nsafezone_min_y = Auto // both\n";
+        assert_eq!(at(both, Some((5120, 1440))), (Some(0.5), None));
+        assert_eq!(at(both, Some((7680, 1080))), (Some(0.25), None));
+        let (x, y) = at(both, Some((3440, 1440)));
+        assert!((x.unwrap() * 3440.0 - 2560.0).abs() < 1e-6 && y.is_none());
+        let (x, y) = at(both, Some((1920, 1200)));
+        assert!(x.is_none() && (y.unwrap() * 1200.0 - 1080.0).abs() < 1e-6);
+        assert_eq!(at(both, Some((3840, 2160))), (None, None));
+        assert_eq!(at(both, Some((7680, 360))).0, Some(SAFEZONE_LOWEST));
+        assert_eq!(at(both, None), (None, None));
+        // each axis for itself, and numbers stay
+        assert_eq!(at("safezone_min_x = auto\nsafezone_min_y = 0.8\n", Some((5120, 1440))), (Some(0.5), Some(0.8)));
+        assert_eq!(at("safezone_min_x = 0.6\n", Some((5120, 1440))), (Some(0.6), None));
+        assert_eq!(at("safezone_min_y = auto\n", Some((5120, 1440))), (None, None));
+        // ui_16x9: the zone is inside 16:9 already
+        let ui = format!("ui_16x9 = true\n{both}");
+        assert_eq!(at(&ui, Some((5120, 1440))), (None, None));
+        assert!(at(&ui, Some((1600, 1200))).1.is_some());
+    }
+
+    #[test]
+    fn larp_size_reads_its_resolution() {
+        assert_eq!(larp_size("5120x1440"), Some((5120, 1440)));
+        assert_eq!(larp_size(" \"3440X1440\" "), Some((3440, 1440)));
+        for v in ["wide", "0x0", "3440x"] { assert!(larp_size(v).is_none(), "{v}"); }
     }
 
     #[test]
