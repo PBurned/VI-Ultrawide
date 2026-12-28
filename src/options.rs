@@ -47,7 +47,7 @@ hud_scale =
 "),
     ("ui_16x9", "
 // Keep the HUD and menus in the middle 16:9 of a wider screen instead of at its far edges. true or false.
-ui_16x9 = true
+ui_16x9 = false
 "),
     ("map_ultrawide", "
 // With ui_16x9 = true: the pause menu's map still fills the whole width of the screen. false = the map is 16:9 too.
