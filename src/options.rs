@@ -327,11 +327,11 @@ fn parse(text: &str) -> Options {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_ui_is_16_9_and_the_map_with_it_unless_said() {
+    fn the_ui_is_16_9_and_the_map_wide_unless_said() {
         let o = super::parse(&super::BLOCKS.iter().map(|b| b.1).collect::<String>());
-        assert!(o.ui_16x9 && !o.map_ultrawide);
-        let o = super::parse("ui_16x9 = false\nmap_ultrawide = true\n");
-        assert!(!o.ui_16x9 && o.map_ultrawide);
+        assert!(o.ui_16x9 && o.map_ultrawide);
+        let o = super::parse("ui_16x9 = false\nmap_ultrawide = false\n");
+        assert!(!o.ui_16x9 && !o.map_ultrawide);
     }
 
     #[test]

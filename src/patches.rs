@@ -224,7 +224,14 @@ const ONE: usize = 0x5FC6ED8;
 const HALF: usize = 0x5FC6EDC;
 
 fn safe_area() -> [Patch; 5] {
-    let mut a = Asm { at: SAFE_AREA_CAVE, c: vec![], labels: vec![], fix: vec![] };
+    let p = safe_area_at(SAFE_AREA_CAVE, false);
+    assert!(p[0].2.len() <= DEVICE_SLOT - SAFE_AREA_CAVE, "past DEVICE_SLOT in .text page tail");
+    p
+}
+
+/// The code (the first patch) at `at`. `centred`: the safe area is that of the middle 16:9 of a wider stage (`ui_16x9`).
+pub fn safe_area_at(at: usize, centred: bool) -> [Patch; 5] {
+    let mut a = Asm::new(at);
     a.b("c5f857c0").b("c5f828c8")                   // vxorps xmm0, xmm0, xmm0; vmovaps xmm1, xmm0: no margins
         .b("81bf34010000").d(HINTS_FRAME)           // cmp dword [rdi+0x134], HINTS_FRAME
         .j("0f84", "ret")
@@ -246,10 +253,18 @@ fn safe_area() -> [Patch; 5] {
         // rax = frame, xmm2/xmm3 = W/H. Nothing from here to the ret changes the flags.
         .l("margins").b("c5d857e4")                 // vxorps xmm4, xmm4, xmm4
         .b("c5fa1005").to(ONE)
-        .b("c5fa5c88f0010000")                      // vsubss xmm1, xmm0, [rax+0x1f0]
-        .b("c5f25fcc")                              // vmaxss xmm1, xmm1, xmm4
-        .b("c5ea59c9")                              // vmulss xmm1, xmm2, xmm1
-        .b("c5fa5c80f4010000")                      // vsubss xmm0, xmm0, [rax+0x1f4]
+        ;
+    if centred {
+        a.j("c5e25925", "wide").b("c5da5de2")       // vmulss xmm4, xmm3, [16/9]; vminss xmm4, xmm4, xmm2
+            .b("c5fa5d88f0010000")                  // vminss xmm1, xmm0, [rax+0x1f0]
+            .b("c5f259cc").b("c5ea5cc9")            // vmulss xmm1, xmm1, xmm4; vsubss xmm1, xmm2, xmm1
+            .b("c5d857e4");                         // vxorps xmm4, xmm4, xmm4
+    } else {
+        a.b("c5fa5c88f0010000")                     // vsubss xmm1, xmm0, [rax+0x1f0]
+            .b("c5f25fcc")                          // vmaxss xmm1, xmm1, xmm4
+            .b("c5ea59c9");                         // vmulss xmm1, xmm2, xmm1
+    }
+    a.b("c5fa5c80f4010000")                        // vsubss xmm0, xmm0, [rax+0x1f4]
         .b("c5fa5fc4").b("c5e259c0")                // vmaxss xmm0, xmm0, xmm4; vmulss xmm0, xmm3, xmm0
         .b("c5ea5cd1").b("c5e25cd8")                // vsubss xmm2, xmm2, xmm1; vsubss xmm3, xmm3, xmm0
         .l("ret").b("c3")
@@ -269,15 +284,15 @@ fn safe_area() -> [Patch; 5] {
         .b("c5fa110a").b("c5fa114204")              // vmovss [rdx], xmm1; vmovss [rdx+4], xmm0
         .b("c5fa115208").b("c5fa115a0c")            // vmovss [rdx+8], xmm2; vmovss [rdx+0xc], xmm3
         .l("arranged").b("e9").to(ARRANGE);
+    if centred { a.l("wide").c.extend(f32b(16.0 / 9.0)); }
     a.resolve();
-    assert!(a.c.len() <= DEVICE_SLOT - SAFE_AREA_CAVE, "past DEVICE_SLOT in .text page tail");
     let (measure, arrange) = (a.rva("measure"), a.rva("arrange"));
     let go = |op: u8, at: usize, to: usize| [vec![op], rel(to, at + 5).to_vec()].concat();
     let old = hex("c5fa5c8ff0010000c5fa5c87f4010000c5ba59c9c5b259c0"); // both margins from xmm0 = 1.0
-    let mut new = go(0xe8, SAFE_AREA, SAFE_AREA_CAVE);
+    let mut new = go(0xe8, SAFE_AREA, at);
     new.resize(old.len(), 0x90);
     [
-        (SAFE_AREA_CAVE, vec![0; a.c.len()], a.c),
+        (at, vec![0; a.c.len()], a.c),
         (SAFE_AREA, old, new),
         (CHILD_MEASURE[0], go(0xe8, CHILD_MEASURE[0], MEASURE), go(0xe8, CHILD_MEASURE[0], measure)),
         (CHILD_MEASURE[1], go(0xe8, CHILD_MEASURE[1], MEASURE), go(0xe8, CHILD_MEASURE[1], measure)),
@@ -287,7 +302,9 @@ fn safe_area() -> [Patch; 5] {
 
 /// `safe_area` where the picker gets cut off: past 16:9, and at any aspect once the Safe Zone sliders go below the
 /// game's floor (also when larp sets the resolution itself, which leaves `res` empty).
+/// With `ui_16x9` it is part of ui_box.rs' patches instead.
 fn picker_area(o: &Options) -> Vec<Patch> {
+    if o.ui_16x9 { return vec![] }
     let wide = o.res.is_some_and(|(rx, ry)| rx * 9 > ry * 16);
     if wide || o.safezone_min_x.is_some() || o.safezone_min_y.is_some() { safe_area().into() } else { vec![] }
 }
@@ -1784,12 +1801,13 @@ mod picker_tests {
     /// registers and stack included. MEASURE and ARRANGE only note what they were handed: at +0x98, and at +0xa0.
     struct Game(Image);
     impl Game {
-        fn new() -> Self {
+        fn new() -> Self { Self::with(super::safe_area()) }
+        fn with(patches: [super::Patch; 5]) -> Self {
             let g = Image::reserve(super::ONE + 0x1000);
             for (at, v) in [(super::ONE, 1.0f32), (super::HALF, 0.5)] {
                 g.put(at, &v.to_le_bytes());
             }
-            for (at, old, new) in super::safe_area() {
+            for (at, old, new) in patches {
                 assert_eq!(old.len(), new.len());
                 g.put(at, &new);
             }
@@ -1866,6 +1884,29 @@ mod picker_tests {
             assert_eq!(g.children([w, h], [0.0, 0.0, w, h], &mut [&mut prompts]), [([want[2], want[3]], want)], "{s}");
             assert_eq!(g.frame(&frame, w, h), [0.0, 0.0, w, h], "{s}");
         }
+    }
+
+    #[test]
+    fn centred_frames_keep_to_16_9_and_the_picker_gets_the_stage() {
+        let g = Game::with(super::safe_area_at(super::SAFE_AREA_CAVE, true));
+        let (mut frame, mut other) = (Widget::new(super::HINTS_FRAME), Widget::new(1));
+        let layers = Widget::new(super::HINTS_LAYERS).under(&frame);
+        let mut kids = [PICKER, super::HINTS_PROMPTS].map(|n| Widget::new(n).under(&layers));
+        each_layout(|w, h, sx, sy| {
+            let what = format!("{w}x{h} safe zone {sx} {sy}");
+            let middle = w.min(h * 16.0 / 9.0);
+            let mut want = safe_rect(middle, h, sx, sy);
+            want[0] += (w - middle) / 2.0;
+            for f in [&mut frame, &mut other] { f.safe_zone(sx, sy); }
+            assert_rect(g.frame(&other, w, h), want, (w, h), &what);
+            let stage = [0.0, 0.0, w, h];
+            assert_eq!(g.frame(&frame, w, h), stage, "{what}");
+            let [picker, prompts] = &mut kids;
+            let got = g.children([w, h], stage, &mut [picker, prompts]);
+            assert_eq!(got[0], ([w, h], stage), "{what}");
+            assert_rect(got[1].1, want, (w, h), &what);
+            assert_eq!(got[1].0, got[1].1[2..], "{what}");
+        });
     }
 
     #[test]

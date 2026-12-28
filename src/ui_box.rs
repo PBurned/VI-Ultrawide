@@ -4,11 +4,8 @@
 //! The game lays its HUD and menus out in "safe zone boxes": UISafeZoneBox's arrange (+0x5c61a0) insets its children from
 //! the edges of the whole UI by W * (1 - safe zone x) / 2. The box is given the 16:9 part instead: the inset becomes
 //! (W - min(W, H * 16/9) * safe zone x) / 2, so the in-game Safe Zone slider keeps its meaning inside it. What
-//! belongs to a place in the world (markers, prompts at doors) is not laid out by such a box and stays where it belongs.
-use crate::patches::{Asm, Patch, f32b, hex, rel};
-
-const BOX_INSET: (usize, &str) = (0x5C6269, "c5fa5c8ff0010000"); // vsubss xmm1, xmm0, [rdi+0x1f0]: 1 - safe zone x
-const BOX_SCALE: (usize, &str) = (0x5C6279, "c5ba59c9"); // vmulss xmm1, xmm8, xmm1: times W (xmm8; xmm9 = H)
+//! belongs to a place in the world (markers, the action picker) has the whole screen. That part is patches.rs' `safe_area_at`.
+use crate::patches::{Asm, Patch, f32b, hex, rel, safe_area_at};
 
 /// The pause menu's sidebar is not in such a box: it is column 0 (1088 px) of a grid as wide as the UI, holding a backdrop and the
 /// contents. The function that gives a widget its place in its parent (+0xb454a0: rcx widget, rdx its x, y, width, height)
@@ -45,6 +42,8 @@ const UI_WIDTH: usize = 0x92D7924;
 
 /// Bytes of code this needs within rel32 reach of the game.
 pub const MEM: usize = 0x1000;
+/// Where in it the safe zone boxes' part begins.
+const BOXES: usize = 0x800;
 
 fn name(n: u32) -> String {
     n.to_le_bytes().iter().map(|b| format!("{b:02x}")).collect()
@@ -61,13 +60,6 @@ fn hook(a: &Asm, (site, bytes): (usize, &str)) -> Patch {
 pub fn patches(at: usize, map_wide: bool) -> Vec<Patch> {
     let mut a = Asm::new(at);
     let mut hooks = vec![];
-    hooks.push(hook(&a, BOX_INSET));
-    a.j("c5b2590d", "wide") // vmulss xmm1, xmm9, [16/9]
-        .b("c4c1725dc8") // vminss xmm1, xmm1, xmm8
-        .b("c5f2598ff0010000") // vmulss xmm1, xmm1, [rdi+0x1f0]
-        .b("c5ba5cc9") // vsubss xmm1, xmm8, xmm1: both insets together
-        .b("e9").to(BOX_INSET.0 + 8);
-
     hooks.push(hook(&a, PLACE));
     a.b(PLACE.1)
         .b("81b93c010000").b(&name(PAUSE_FILM)).j("0f85", "placed") // cmp [rcx+0x13c], film; jne
@@ -140,10 +132,14 @@ pub fn patches(at: usize, map_wide: bool) -> Vec<Patch> {
     a.l("rect0").c.extend([0; 16]);
     a.l("rect1").c.extend([0; 16]);
     a.resolve();
+    assert!(a.c.len() <= BOXES);
+    let [boxes, box_hooks @ ..] = safe_area_at(at + BOXES, true);
+    hooks.extend(box_hooks);
+    a.c.resize(BOXES, 0);
+    a.c.extend(boxes.2);
     assert!(a.c.len() <= MEM);
     let mut p: Vec<Patch> = vec![(at, vec![0; a.c.len()], a.c)];
     p.extend(hooks);
-    p.push((BOX_SCALE.0, hex(BOX_SCALE.1), vec![0x90; 4]));
     p
 }
 
