@@ -5,6 +5,7 @@
 mod options;
 mod patches;
 mod proxy;
+mod scope;
 mod sys;
 mod tiles;
 mod ui_box;
@@ -53,10 +54,11 @@ pub unsafe extern "system" fn DllMain(_h: *mut c_void, reason: u32, _r: *mut c_v
             // The process is the game itself (Darner's and Tequila's native versions): the host makes the picture wide and
             // refuses to start if its own places were changed, so only what it lacks is added, before the game runs.
             patches::ui_box_or_say(base, &o);
+            patches::scope_or_say(base, &o);
             return 1;
         }
         if patches::host_is_wide() {
-            if o.ui_16x9 { std::thread::spawn(move || patches::memory_patcher(o, false)); }
+            if o.ui_16x9 || o.scope_16x9 { std::thread::spawn(move || patches::memory_patcher(o, false)); }
             return 1;
         }
         patches::restore_exe();
@@ -88,7 +90,7 @@ pub unsafe extern "system" fn DllMain(_h: *mut c_void, reason: u32, _r: *mut c_v
             set_env("VICTORY_NO_UW", "1"); // a build with its own ultrawide module stands aside
             let o2 = o.clone();
             std::thread::spawn(move || patches::memory_patcher(o2, true));
-        } else if o.ui_16x9 {
+        } else if o.ui_16x9 || o.scope_16x9 {
             let o2 = o.clone();
             std::thread::spawn(move || patches::memory_patcher(o2, false));
         }

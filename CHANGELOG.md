@@ -6,9 +6,10 @@
 - `ui_16x9` (on by default): the HUD, prompts and menus stay in the middle 16:9 of a wider screen.
 - `LARP_UW_KEEP_UPSCALER_ROUTE=1` (environment): leaves the upscaler choice to a host that manages it itself, e.g. LMB's Raw Reflections (upstream #31, thanks to LooNiEOG).
 - `map_ultrawide` (on by default): with `ui_16x9`, the pause menu's map alone fills the whole width.
-- Darner and Tequila: loaded from their `mods` folder, the mod adds these two options and leaves the rest to the port's own ultrawide support.
+- Darner and Tequila: loaded from their `mods` folder, the mod adds these options (and `scope_16x9`) and leaves the rest to the port's own ultrawide support.
 
 ### Fixed
+- Binoculars and scopes had rainbow streaks at the sides of screens wider than 16:9 (`scope_16x9`, on by default). The game's lens effect clamps its picture at the edge of the lens, which a wide screen reaches long before its own edge, and splits the colours there. The sides now get the same lens sums as the top and bottom, which never streak, while the picture still fills the screen. Works on every port, also Darner and Tequila.
 - On 32:9 (and other aspects that are not near a preset), `fov_scale = 1` was fish-eyed (#25). The game divides the FOV by the nearest entry of its 8-aspect preset table, and 32:9 (3.5556) snaps to 16:9 (1.7778), doubling the camera FOV; with the real aspect as the divisor the FOV stays unchanged (as at 16:9, and as `fov_scale = 0.5` did at 32:9). 21:9 screens that already matched a preset keep their FOV; 3440x1440 drops by 2.3%.
 - The action picker (coffee machine, fridge and storage, weights, store clerk, gas station, trunk) was cut off or gone with the Safe Zone sliders lowered, most of all with `safezone_min_x = 0.5` on 32:9 (#24, thanks to Nucume for finding its safe-zone frame). The picker shares that frame with the in-world prompts but is placed and clipped in full-screen coordinates; it now always gets the whole screen, and the prompts alone keep the safe zone. Applied past 16:9, and at any aspect with `safezone_min_x` / `safezone_min_y` set. With `ui_16x9` it always applies, also in Darner and Tequila. If you run a separate workaround for this, remove it.
 

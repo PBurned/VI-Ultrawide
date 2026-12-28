@@ -1225,6 +1225,27 @@ pub fn ui_box_or_say(base: usize, o: &Options) {
     }
 }
 
+/// Keeps the lens of binoculars and scopes from streaking on a wide screen (scope_16x9). Err: as `ui_box`.
+fn scope(base: usize, o: &Options) -> Result<(), Vec<usize>> {
+    if !o.scope_16x9 { return Ok(()) }
+    let read = |rva: usize, n: usize| peek(base + rva, n);
+    let bad = differing(&crate::scope::patches(0)[1..], &read);
+    if !bad.is_empty() { return Err(bad) }
+    let Some(at) = alloc_near(base, &read, crate::scope::MEM) else {
+        eprintln!("uw: no memory near the game; binoculars and scopes are left as they are");
+        return Ok(());
+    };
+    write(base, &crate::scope::patches(at - base));
+    eprintln!("uw: binoculars and scopes: lens fitted to the wide screen");
+    Ok(())
+}
+
+pub fn scope_or_say(base: usize, o: &Options) {
+    if let Err(bad) = scope(base, o) {
+        eprintln!("uw: game code differs at {}; binoculars and scopes are left as they are", offsets(&bad));
+    }
+}
+
 fn write(base: usize, list: &[Patch]) {
     for (at, _, new) in list {
         let mut old = 0u32;
@@ -1264,7 +1285,11 @@ pub fn memory_patcher(o: Options, full: bool) {
                 if !ok { addr = m.base + m.size.max(0x1000); continue }
                 if !full {
                     match ui_box(base, &o) {
-                        Ok(()) => return,
+                        Ok(()) if o.ui_16x9 => { scope_or_say(base, &o); return } // the game is there: what differs now is another's
+                        Ok(()) => match scope(base, &o) {
+                            Ok(()) => return,
+                            Err(b) => bad = b,
+                        },
                         Err(b) => bad = b, // perhaps it is still being read in
                     }
                     addr = m.base + m.size.max(0x1000);
@@ -1308,6 +1333,7 @@ pub fn memory_patcher(o: Options, full: bool) {
                     write(base, &list);
                     eprintln!("uw: patched the game in memory at {base:#x} ({} patches)", list.len());
                     ui_box_or_say(base, &o);
+                    scope_or_say(base, &o);
                     return;
                 }
             }

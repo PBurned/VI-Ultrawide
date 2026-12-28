@@ -50,7 +50,7 @@ fn name(n: u32) -> String {
 }
 
 /// A jump from a place in the game to the end of what is there of our code.
-fn hook(a: &Asm, (site, bytes): (usize, &str)) -> Patch {
+pub fn hook(a: &Asm, (site, bytes): (usize, &str)) -> Patch {
     let mut j = vec![0xe9];
     j.extend(rel(a.at + a.c.len(), site + 5));
     j.resize(bytes.len() / 2, 0x90);

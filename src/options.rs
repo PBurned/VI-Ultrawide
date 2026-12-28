@@ -9,7 +9,7 @@ const HEADER: &str = "// GTA VI ultrawide options for VIctory. Edit, save, then 
 ";
 
 /// (first key, text): one block per option, so an older file can be topped up with the ones it lacks.
-const BLOCKS: [(&str, &str); 13] = [
+const BLOCKS: [(&str, &str); 14] = [
     ("auto_res", "
 // Automatic resolution: true = while res_x and res_y below are empty, use the monitor's own resolution (the HUD
 // and menus scale to it). false or empty = off (the game keeps its own resolution).
@@ -51,6 +51,11 @@ ui_16x9 = true
     ("map_ultrawide", "
 // With ui_16x9 = true: the pause menu's map still fills the whole width of the screen. false = the map is 16:9 too.
 map_ultrawide = true
+"),
+    ("scope_16x9", "
+// Binoculars and scopes on a screen wider than 16:9: true = no rainbow streaks at the sides (the lens effect is made
+// narrower than the screen's shape, the picture still fills the screen). false or empty = the game's own way.
+scope_16x9 = true
 "),
     ("safezone_min_x", "
 // Safe zone slider minimums (0.1 - 0.93). Lowers the in-game Settings -> Display -> Safe Zone floor from 0.93
@@ -169,6 +174,8 @@ pub struct Options {
     pub ui_16x9: bool,
     /// ... but not the pause map.
     pub map_ultrawide: bool,
+    /// Binoculars and scopes without streaks at the sides of a wide screen.
+    pub scope_16x9: bool,
     pub safezone_min_x: Option<f64>,
     pub safezone_min_y: Option<f64>,
     pub disable_upscaling: DisableUpscaling,
@@ -321,7 +328,7 @@ fn parse(text: &str) -> Options {
             false
         }
     };
-    Options { res, auto_res, fov, hud_scale, ui_16x9: on("ui_16x9"), map_ultrawide: on("map_ultrawide"), safezone_min_x, safezone_min_y, disable_upscaling, ignore_gamever, borderless, loading_fill }
+    Options { res, auto_res, fov, hud_scale, ui_16x9: on("ui_16x9"), map_ultrawide: on("map_ultrawide"), scope_16x9: on("scope_16x9"), safezone_min_x, safezone_min_y, disable_upscaling, ignore_gamever, borderless, loading_fill }
 }
 
 #[cfg(test)]
@@ -329,9 +336,9 @@ mod tests {
     #[test]
     fn the_ui_is_16_9_and_the_map_wide_unless_said() {
         let o = super::parse(&super::BLOCKS.iter().map(|b| b.1).collect::<String>());
-        assert!(o.ui_16x9 && o.map_ultrawide);
-        let o = super::parse("ui_16x9 = false\nmap_ultrawide = false\n");
-        assert!(!o.ui_16x9 && !o.map_ultrawide);
+        assert!(o.ui_16x9 && o.map_ultrawide && o.scope_16x9);
+        let o = super::parse("ui_16x9 = false\nmap_ultrawide = false\nscope_16x9 = false\n");
+        assert!(!o.ui_16x9 && !o.map_ultrawide && !o.scope_16x9);
     }
 
     #[test]
