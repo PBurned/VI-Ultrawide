@@ -2,6 +2,7 @@
 //! Options (uw-options.ini, created on first start): res_x/res_y, borderless_fullscreen, fov_scale. Anything left
 //! empty has no effect. Linux/Proton needs WINEDLLOVERRIDES=dxgi=n,b ; Windows needs nothing.
 #![allow(unsafe_code)]
+mod lmb;
 mod options;
 mod patches;
 mod proxy;
@@ -53,6 +54,7 @@ pub unsafe extern "system" fn DllMain(_h: *mut c_void, reason: u32, _r: *mut c_v
         if let Some(base) = patches::native_game() {
             // The process is the game itself (Darner's and Tequila's native versions): the host makes the picture wide and
             // refuses to start if its own places were changed, so only what it lacks is added, before the game runs.
+            lmb::widen_or_say(base, &o); // LMB's interface is 16:9 whatever the screen: widened unless all of it is to be 16:9
             patches::ui_box_or_say(base, &o);
             patches::scope_or_say(base, &o);
             return 1;

@@ -249,6 +249,8 @@ Both make the picture ultrawide themselves, so here the mod only adds `ui_16x9`,
 2. Choose an ultrawide resolution in the port's launcher as usual.
 3. Options are in `uw-options.ini`, made beside the DLL on the first start. (Tequila's own `ultrawide\uw-options.ini` is another file.)
 
+**LMB (LarpMoreBetter) 0.9 and later** is a native port too: put `VI-Ultrawide.dll` in its `mods` folder. LMB draws the interface on a 16:9 canvas in the middle of the screen; the mod gives that canvas the screen's shape, so the map (`map_ultrawide`) or the whole interface (`ui_16x9 = false`) fills the screen.
+
 The native versions are tested. The classic versions of both are recognised and get the same patches, but that is not tested in game yet.
 
 To uninstall a manual install, delete `dxgi.dll` and `uw-options.ini`. For a loader install, disable `VI-Ultrawide.dll` in `DLL_Loader/config.ini` or remove it from `DLL_Loader/dlls/`; remove `winmm.dll` only if you do not use other loaded mods.
