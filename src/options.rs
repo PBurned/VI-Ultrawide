@@ -10,7 +10,7 @@ const HEADER: &str = "// GTA VI ultrawide options for VIctory. Edit, save, then 
 ";
 
 /// (first key, text): one block per option, so an older file can be topped up with the ones it lacks.
-const BLOCKS: [(&str, &str); 14] = [
+const BLOCKS: [(&str, &str); 15] = [
     ("auto_res", "
 // Automatic resolution: true = while res_x and res_y below are empty, use the monitor's own resolution (the HUD
 // and menus scale to it). false or empty = off (the game keeps its own resolution).
@@ -57,6 +57,11 @@ map_ultrawide = true
 // Binoculars and scopes on a screen wider than 16:9: true = no rainbow streaks at the sides (the lens effect is made
 // narrower than the screen's shape, the picture still fills the screen). false or empty = the game's own way.
 scope_16x9 = true
+"),
+    ("disable_letterbox", "
+// Cutscenes without their black bars (top and bottom, or at the sides): true = no bars, the picture fills the screen.
+// false or empty = the game's own way.
+disable_letterbox = false
 "),
     ("safezone_min_x", "
 // Safe zone slider minimums (0.1 - 0.93). Lowers the in-game Settings -> Display -> Safe Zone floor from 0.93
@@ -178,6 +183,8 @@ pub struct Options {
     pub map_ultrawide: bool,
     /// Binoculars and scopes without streaks at the sides of a wide screen.
     pub scope_16x9: bool,
+    /// Cutscenes without black bars.
+    pub disable_letterbox: bool,
     pub safezone_min_x: Option<f64>,
     pub safezone_min_y: Option<f64>,
     /// `auto`: `options` fills in the minimum above once the resolution is known.
@@ -377,7 +384,7 @@ fn parse(text: &str) -> Options {
             false
         }
     };
-    Options { res, auto_res, fov, hud_scale, ui_16x9: on("ui_16x9"), map_ultrawide: on("map_ultrawide"), scope_16x9: on("scope_16x9"), safezone_min_x, safezone_min_y, safezone_auto_x, safezone_auto_y, disable_upscaling, ignore_gamever, borderless, loading_fill }
+    Options { res, auto_res, fov, hud_scale, ui_16x9: on("ui_16x9"), map_ultrawide: on("map_ultrawide"), scope_16x9: on("scope_16x9"), disable_letterbox: on("disable_letterbox"), safezone_min_x, safezone_min_y, safezone_auto_x, safezone_auto_y, disable_upscaling, ignore_gamever, borderless, loading_fill }
 }
 
 #[cfg(test)]
@@ -385,7 +392,8 @@ mod tests {
     #[test]
     fn only_the_map_and_scope_options_are_on_unless_said() {
         let o = super::parse(&super::BLOCKS.iter().map(|b| b.1).collect::<String>());
-        assert!(!o.ui_16x9 && o.map_ultrawide && o.scope_16x9);
+        assert!(!o.ui_16x9 && o.map_ultrawide && o.scope_16x9 && !o.disable_letterbox);
+        assert!(super::parse("disable_letterbox = true\n").disable_letterbox);
         assert!(o.safezone_auto_x && o.safezone_auto_y);
         assert!(super::parse("ui_16x9 = true\n").ui_16x9);
         let o = super::parse("ui_16x9 = false\nmap_ultrawide = false\nscope_16x9 = false\n");

@@ -1330,11 +1330,12 @@ pub fn memory_patcher(o: Options, full: bool) {
                 if !ok { addr = m.base + m.size.max(0x1000); continue }
                 if !full {
                     let (ui, zone) = (o.ui_16x9, safezone_wanted(&o));
-                    let first = if ui { ui_box(base, &o) } else if zone { safe_zone(base, &o) } else { scope(base, &o) };
+                    let first = if ui { ui_box(base, &o) } else if zone { safe_zone(base, &o) } else if o.scope_16x9 { scope(base, &o) } else { crate::letterbox::remove(base, &o) };
                     match first {
                         Ok(()) => { // the game is there: what differs now is another's
                             if ui { safe_zone_or_say(base, &o) }
                             if ui || zone { scope_or_say(base, &o) }
+                            if ui || zone || o.scope_16x9 { crate::letterbox::remove_or_say(base, &o) }
                             return;
                         }
                         Err(b) => bad = b, // perhaps it is still being read in
@@ -1381,6 +1382,7 @@ pub fn memory_patcher(o: Options, full: bool) {
                     eprintln!("uw: patched the game in memory at {base:#x} ({} patches)", list.len());
                     ui_box_or_say(base, &o);
                     scope_or_say(base, &o);
+                    crate::letterbox::remove_or_say(base, &o);
                     return;
                 }
             }

@@ -7,6 +7,7 @@
 - `safezone_min_x = auto` / `safezone_min_y = auto` (the default in new `uw-options.ini` files): lowers the Safe Zone slider's floor just far enough to bring the HUD in to 16:9 at the resolution in use (`0.5` across on 32:9, `0.744` on 3440x1440; down on screens taller than 16:9). With `ui_16x9` on, x keeps the game's floor, as the HUD is in 16:9 already.
 - `LARP_UW_KEEP_UPSCALER_ROUTE=1` (environment): leaves the upscaler choice to a host that manages it itself, e.g. LMB's Raw Reflections (upstream #31, thanks to LooNiEOG).
 - `map_ultrawide` (on by default): with `ui_16x9`, the pause menu's map alone fills the whole width.
+- `disable_letterbox` (off by default): cutscenes without their black bars, as LMB's `LARP_NO_LETTERBOX` does it.
 - Darner and Tequila: loaded from their `mods` folder, the mod adds these options (and `scope_16x9`, `safezone_min_x` / `safezone_min_y`) and leaves the rest to the port's own ultrawide support.
 
 ### Fixed
